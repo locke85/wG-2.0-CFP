@@ -99,6 +99,7 @@ wg_cfp_load_module( 'includes/reading-time.php' );
 wg_cfp_load_module( 'includes/form-abuse-guard.php' );
 wg_cfp_load_module( 'includes/generateblocks-static-forms.php' );
 wg_cfp_load_module( 'includes/generateblocks-booking-forms.php' );
+wg_cfp_load_module( 'includes/customer-reviews.php' );
 
 /* wG - Minimal SMTP Setup via wp-config.php - Nutzt Konstanten aus wp-config.php für den SMTP-Versand über wp_mail() */
 
