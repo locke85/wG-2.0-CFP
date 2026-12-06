@@ -8,8 +8,8 @@ function source_label( string $source ): string {
 
 function google_link( string $url, string $label ): void {
 	if ( $url ) {
-		echo '<a href="' . esc_url( $url ) . '" target="_blank" rel="noopener noreferrer">' . esc_html( $label )
-			. ' <span aria-hidden="true">↗</span><span class="screen-reader-text"> (öffnet in einem neuen Tab)</span></a>';
+		echo '<a class="cfp-review-external" href="' . esc_url( $url ) . '" target="_blank" rel="noopener noreferrer">' . esc_html( $label )
+			. '<span class="screen-reader-text"> (öffnet in einem neuen Tab)</span></a>';
 	}
 }
 
@@ -23,6 +23,7 @@ function render_google_review( $attributes = [] ): string {
 	$field = wp_unique_id( 'cfp-review-text-' );
 	$default = 'Ich habe das Angebot genutzt. Meine Erfahrung damit: ';
 	$template = $attributes['template'] ?: $default;
+	enqueue_review_styles();
 	$root = dirname( __DIR__, 2 );
 	$script = 'assets/customer-reviews/google-review.js';
 	wp_enqueue_script( 'wg-cfp-google-review', plugins_url( $script, $root . '/custom-functionality.php' ), [], (string) filemtime( $root . '/' . $script ), true );
@@ -32,7 +33,7 @@ function render_google_review( $attributes = [] ): string {
 		<p>Wenn Sie Ihre Erfahrung teilen möchten, schreiben Sie Ihre Bewertung direkt bei Google. Dieser Satzanfang ist freiwillig. Bitte geben Sie keine vertraulichen Angaben ein.</p>
 		<p><label for="<?php echo esc_attr( $field ); ?>">Optionaler Satzanfang</label><br>
 		<textarea id="<?php echo esc_attr( $field ); ?>" rows="3" cols="32"><?php echo esc_textarea( $template ); ?></textarea></p>
-		<p><button type="button" class="button" hidden>Text kopieren und Google öffnen <span aria-hidden="true">↗</span></button></p>
+		<p><button type="button" class="button cfp-review-external" hidden>Text kopieren und Google öffnen</button></p>
 		<p role="status" aria-live="polite"></p>
 		<p data-cfp-review-target><?php google_link( $settings['google_review'], 'Eigenen Text bei Google schreiben' ); ?></p>
 	</div>

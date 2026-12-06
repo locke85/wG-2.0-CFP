@@ -13,7 +13,7 @@ function tables(): array {
 }
 
 function settings(): array {
-	return (array) get_option( SETTINGS_OPTION, [] ) + [ 'enabled' => false, 'archive_noindex' => false, 'source_url' => '', 'google_review' => '', 'google_profile' => '' ];
+	return (array) get_option( SETTINGS_OPTION, [] ) + [ 'enabled' => false, 'archive_noindex' => false, 'source_url' => '', 'google_review' => '', 'google_profile' => '', 'notification_email' => '', 'google_notification_location' => '' ];
 }
 
 function claim_option_lock( string $lock ): string {
@@ -239,7 +239,7 @@ function confirm_import( string $batch, array $preview ): array {
 				}
 				continue;
 			}
-			insert_pending_review( $row, $batch, $now );
+			insert_pending_review( $row, $batch, $now, 'new' === $state );
 		}
 		$summary = import_summary( $states, $preview['errors'] );
 		[ , $events ] = tables();
@@ -250,7 +250,7 @@ function confirm_import( string $batch, array $preview ): array {
 	} );
 }
 
-function insert_pending_review( array $row, string $batch, string $now ): void {
+function insert_pending_review( array $row, string $batch, string $now, bool $is_new = true ): void {
 	global $wpdb;
 	[ $reviews ] = tables();
 	$details = $row['csv_details'] ?? [];
@@ -265,6 +265,9 @@ function insert_pending_review( array $row, string $batch, string $now ): void {
 	] ) );
 	$id = (int) $wpdb->insert_id;
 	sync_review_identity( $row );
+	if ( $is_new ) {
+		queue_review_notification( $id, $row['source'] );
+	}
 	if ( $details ) {
 		save_review_csv_details( $id, $details );
 	}

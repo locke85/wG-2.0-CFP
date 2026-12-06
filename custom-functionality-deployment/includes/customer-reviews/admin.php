@@ -110,6 +110,8 @@ function save_settings(): void {
 		'source_url' => input( $_POST, 'source_url' ),
 		'google_review' => input( $_POST, 'google_review' ),
 		'google_profile' => input( $_POST, 'google_profile' ),
+		'notification_email' => input( $_POST, 'notification_email' ),
+		'google_notification_location' => input( $_POST, 'google_notification_location' ),
 	] );
 	if ( settings()['enabled'] && isset( $_POST['google_baseline_count'], $_POST['google_baseline_rating'] ) ) {
 		save_google_review_baseline( (int) input( $_POST, 'google_baseline_count' ), (float) input( $_POST, 'google_baseline_rating' ) );
@@ -125,6 +127,17 @@ function persist_review_settings( array $settings ): void {
 		'google_review' => allowed_url( $settings['google_review'], [ 'g.page', 'search.google.com', 'www.google.com' ], 'write' ),
 		'google_profile' => allowed_url( $settings['google_profile'], [ 'g.page', 'www.google.com', 'maps.google.com', 'maps.app.goo.gl', 'www.google.de', 'share.google' ] ),
 	];
+	$email = trim( $settings['notification_email'] ?? '' );
+	if ( '' !== $email && ! is_email( $email ) ) {
+		throw new \RuntimeException( 'Bitte eine gültige E-Mail-Adresse für Bewertungsbenachrichtigungen angeben.' );
+	}
+	$values['notification_email'] = $email;
+	$location = trim( $settings['google_notification_location'] ?? '' );
+	if ( '' !== $location && ! preg_match( '~^locations/[0-9]+$~D', $location ) ) {
+		throw new \RuntimeException( 'Bitte eine gültige Google-Standort-ID im Format locations/123 eingeben.' );
+	}
+	$values['google_notification_location'] = $location;
+
 	foreach ( [ 'source_url', 'google_review', 'google_profile' ] as $key ) {
 		if ( '' !== trim( $settings[ $key ] ) && '' === $values[ $key ] ) {
 			throw new \RuntimeException( 'Bitte eine gültige ProvenExpert-Profiladresse und einen direkten Google-Rezensionslink verwenden.' );
@@ -132,8 +145,12 @@ function persist_review_settings( array $settings ): void {
 	}
 	if ( $values['enabled'] ) {
 		install_schema();
+		if ( $location ) {
+			register_google_review_reader_role();
+		}
 	}
 	update_option( SETTINGS_OPTION, $values, false );
+	schedule_review_automation();
 	if ( $values['enabled'] ) {
 		register_review_post_type();
 		backfill_review_posts();
@@ -151,6 +168,8 @@ function register_review_settings(): void {
 			'source_url' => [ 'type' => 'string' ],
 			'google_review' => [ 'type' => 'string' ],
 			'google_profile' => [ 'type' => 'string' ],
+			'notification_email' => [ 'type' => 'string' ],
+			'google_notification_location' => [ 'type' => 'string' ],
 			'google_baseline_count' => [ 'type' => 'integer', 'minimum' => 0, 'maximum' => 1000000 ],
 			'google_baseline_rating' => [ 'type' => 'number', 'minimum' => 0, 'maximum' => 5 ],
 		],
@@ -158,6 +177,8 @@ function register_review_settings(): void {
 			try {
 				persist_review_settings( array_intersect_key( $request->get_params(), settings() ) + settings() );
 				$result = settings();
+				$result['next_notification_check'] = wp_next_scheduled( REVIEW_NOTIFICATION_HOOK ) ?: null;
+				$result['next_provenexpert_check'] = wp_next_scheduled( PE_SYNC_HOOK ) ?: null;
 				if ( $result['enabled'] && review_posts_registered() ) {
 					if ( $request->has_param( 'google_baseline_count' ) && $request->has_param( 'google_baseline_rating' ) ) {
 						save_google_review_baseline( $request['google_baseline_count'], $request['google_baseline_rating'] );
@@ -296,6 +317,8 @@ function render_admin(): void {
 	foreach ( [ 'source_url' => 'ProvenExpert-Profiladresse', 'google_review' => 'Direkter Google-Rezensionslink', 'google_profile' => 'Öffentliche Google-Bewertungsansicht' ] as $key => $label ) {
 		echo '<p><label>' . esc_html( $label ) . ' <input type="url" class="regular-text" name="' . esc_attr( $key ) . '" value="' . esc_attr( $settings[ $key ] ) . '"></label></p>';
 	}
+	echo '<p><label>E-Mail für neue Bewertungen <input type="email" class="regular-text" name="notification_email" value="' . esc_attr( $settings['notification_email'] ) . '"></label></p>';
+	echo '<p><label>Google-Standort für Bewertungsmeldungen <input type="text" class="regular-text" name="google_notification_location" value="' . esc_attr( $settings['google_notification_location'] ) . '" placeholder="locations/123"></label></p>';
 	if ( $settings['enabled'] && review_posts_registered() ) {
 		$base = google_review_baseline();
 		echo '<fieldset><legend>Externe Google-Basis</legend><p><label>Anzahl <input type="number" min="0" max="1000000" name="google_baseline_count" value="' . esc_attr( (string) $base['count'] ) . '"></label> <label>Durchschnitt <input type="number" min="0" max="5" step="0.01" name="google_baseline_rating" value="' . esc_attr( (string) $base['rating'] ) . '"></label></p></fieldset>';
@@ -542,7 +565,7 @@ function review_post_is_manual( \WP_Post $post ): bool {
 
 add_filter( 'map_meta_cap', static function ( array $caps, string $cap, int $user, array $args ): array {
 	$post = isset( $args[0] ) && 'edit_post' === $cap ? get_post( (int) $args[0] ) : null;
-	if ( $post && REVIEW_POST_TYPE === $post->post_type && review_posts_registered() && ! get_post_meta( $post->ID, '_cfp_review_row', true ) && ( ! is_unlinked_review_draft( $post ) || $user !== (int) $post->post_author ) ) {
+	if ( $post && REVIEW_POST_TYPE === $post->post_type && review_posts_registered() && ! get_post_meta( $post->ID, '_cfp_review_row', true ) && ( ! is_unlinked_review_draft( $post ) || ( $user !== (int) $post->post_author && ! get_post_meta( $post->ID, GOOGLE_REVIEW_NOTICE_META, true ) ) ) ) {
 		return [ 'do_not_allow' ];
 	}
 	return $caps;
@@ -584,6 +607,9 @@ function create_native_review( \WP_Post $post, array $data ): void {
 	$rating = manual_review_rating( input( $_POST, 'cfp_review_rating' ) );
 	$date = '1' === input( $_POST, 'cfp_edit_review_date' ) ? manual_review_date( $data['post_date'] ) : current_time( 'mysql' );
 	$title = '1' === input( $_POST, 'cfp_auto_title' ) ? '' : sanitize_text_field( wp_unslash( $data['post_title'] ) );
+	if ( get_post_meta( $post->ID, GOOGLE_REVIEW_NOTICE_META, true ) && $title === GOOGLE_REVIEW_NOTICE_TITLE ) {
+		$title = '';
+	}
 	$name = sanitize_text_field( input( $_POST, 'cfp_review_name' ) );
 	$text = clean_review_text( wp_unslash( $data['post_content'] ) );
 	$reply = clean_review_text( input( $_POST, 'cfp_review_reply' ) );
@@ -623,6 +649,7 @@ function create_native_review( \WP_Post $post, array $data ): void {
 			$row['id'] = (int) $wpdb->insert_id;
 			must_write( add_post_meta( $post->ID, '_cfp_review_row', $row['id'], true ) );
 			sync_review_post( $row, $title );
+			queue_review_notification( $row['id'], $source );
 			audit( 'create', [ 'source' => $source, 'identity_key' => $key ] );
 		} );
 	} catch ( \RuntimeException $error ) {

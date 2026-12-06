@@ -11,6 +11,7 @@ require_once __DIR__ . '/customer-reviews/frontend.php';
 require_once __DIR__ . '/customer-reviews/review-posts.php';
 add_action( 'init', __NAMESPACE__ . '\\register_review_post_type', 20 );
 require_once __DIR__ . '/customer-reviews/provenexpert.php';
+require_once __DIR__ . '/customer-reviews/automation.php';
 
 if ( defined( 'WP_CLI' ) && WP_CLI ) {
 	\WP_CLI::add_command( 'cfp-reviews provenexpert', __NAMESPACE__ . '\\provenexpert_cli', [

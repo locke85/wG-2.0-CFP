@@ -1,9 +1,22 @@
-.cfp-review-card {
-	border: 1px solid var(--base, #d6d6d6);
+.cfp-review-card,
+.cfp-google-review textarea {
 	border-radius: 0.75rem;
+}
+
+.cfp-review-card {
+	background-color: var(--base, #f7f5f2);
+	border: 1px solid var(--base, #d6d6d6);
 	padding: clamp(1rem, 3vw, 1.5rem);
 	margin-block: 0 1.25rem;
 	overflow-wrap: anywhere;
+}
+
+.cfp-review-external::after,
+.cfp-review-card a[href^="https://"]::after {
+	font-family: FontAwesome;
+	content: " \f08e";
+	content: " \f08e" / "";
+	margin-left: 5px;
 }
 
 .cfp-review-card-header,
